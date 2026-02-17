@@ -9,6 +9,46 @@ class ConnectToDatabase:
         except Exception as e:
            return False
 
+    def create_table(self):
+        try:
+            check_depense = self.conn_cursor.execute("SELECT * FROM depense")
+            check_depense.fetchall()
+        except:
+            self.conn_cursor.execute("""CREATE TABLE depense (
+                             num integer PRIMARY KEY AUTOINCREMENT,
+                             date date,
+                             type text,
+                             motif text,
+                             montant float,
+                             id_utilisateur integer,
+                             FOREIGN KEY(id_utilisateur) REFERENCES utilisateur(id)
+                            )""")
+
+        try:
+            check_utilisateur = self.conn_cursor.execute("SELECT * FROM utilisateur")
+            check_utilisateur.fetchall()
+            
+        except:
+            self.conn_cursor.execute("""CREATE TABLE utilisateur (
+                            id integer PRIMARY KEY AUTOINCREMENT,
+                            nom text,
+                            prenom text
+                            )""")
+    
+
+        try:
+            check_compte_utilisateur = self.conn_cursor.execute("SELECT * FROM compte_utilisateur")
+            check_compte_utilisateur.fetchall()
+        
+        except:
+            self.conn_cursor.execute("""CREATE TABLE compte_utilisateur (
+                             id integer PRIMARY KEY AUTOINCREMENT,
+                             mdps text,
+                             email text UNIQUE,
+                             id_utilisateur integer,
+                             FOREIGN KEY(id_utilisateur) REFERENCES utilisateur(id)
+                            )""")
+
         
 
     

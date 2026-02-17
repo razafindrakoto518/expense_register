@@ -1,46 +1,35 @@
 import tkinter as tk
 from database import ConnectToDatabase
 
-from tkinter import Entry, Label, OptionMenu, StringVar
+from tkinter import Entry, Label, OptionMenu, StringVar, messagebox
 from tkcalendar import DateEntry
 
 import hashlib
+import re
 
 def hash_password(pswd):
     m = hashlib.sha256()
     m.update(b"{pswd}")
     return m.hexdigest()
 
+def check_password(pswd):
+    if len(pswd) > 8:
+        return True
+    messagebox.showerror("Mots de passe invalide", "Mots de passe   >= 8")
+
+
+
+def check_address_email(a_email):
+    pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+
+    if re.fullmatch(pattern, a_email):
+        return True
+    messagebox.showerror("Email invalide", "Entre une adresse email valide")
+
+
 
 database = ConnectToDatabase('expense.db')
-
-
-#database.conn_cursor.execute("""CREATE TABLE depense (
-#                             num AUTO_INCREMENT PRIMARY KEY,
-#                             date date,
-#                             type text,
-#                             motif text,
-#                             montant float,
-#                             id_utilisateur integer,
-#                             FOREIGN KEY(id_utilisateur) REFERENCES utilisateur(id)
-#                            )""")
-
-
-#database.conn_cursor.execute("""CREATE TABLE utilisateur (
-#                             id AUTO_INCREMENT PRIMARY KEY,
- #                            nom text,
-#                             prenom text,
-#                            )""")
-
-
-#database.conn_cursor.execute("""CREATE TABLE compte_utilisateur (
-#                             id AUTO_INCREMENT PRIMARY KEY,
-#                             mdps text,
-#                             email text,
-#                             id_utilisateur integer,
-#                             FOREIGN KEY(id_utilisateur) REFERENCES utilisateur(id)
-#                            )""")
-
+database.create_table()
 
 class Application(tk.Tk):
     def __init__(self):
@@ -79,28 +68,34 @@ class Application(tk.Tk):
 
     def inscrire(self):
         nom, prenom, email, mdps = PageInscription.get_info_inscription(self.frames['PageInscription'])
-        mdps = hash_password(mdps)
+        
+        if isinstance(nom,str) and isinstance(prenom,str) and isinstance(email,str) and isinstance(mdps, str):
+            if check_address_email(email) and check_password(mdps):
+                mdps = hash_password(mdps)
         
 
-        ajout_utilisateur = database.conn_cursor.execute("INSERT INTO utilisateur (id,nom, prenom) VALUES(?,?,?)", [15,nom, prenom])
-        if ajout_utilisateur:
-            database.connection.commit()
-            fetch_user = database.conn_cursor.execute("SELECT id FROM utilisateur WHERE nom = ? and prenom = ?", [nom, prenom])
-            id_user = fetch_user.fetchone()
-            if id_user:
-                creer_compte = database.conn_cursor.execute("""INSERT INTO  compte_utilisateur(mdps, email, id_utilisateur)
-                                                    VALUES (?, ?, ?)""",[mdps ,email,id_user[0]])
-                creer_compte.fetchone()
-                if creer_compte:
+                ajout_utilisateur = database.conn_cursor.execute("INSERT INTO utilisateur (nom, prenom) VALUES(?,?)", [nom, prenom])
+                if ajout_utilisateur:
                     database.connection.commit()
-                    return "Inscitption effectué avec succès"
-                else:
-                    print("Erreur lors du création du compte")
-
-            else:
-                print("Tsy ao le utilisateur", nom)
+                    fetch_user = database.conn_cursor.execute("SELECT id FROM utilisateur WHERE nom = ? and prenom = ?", [nom, prenom])
+                    id_user = fetch_user.fetchone()
+                    if id_user:
+                        try:
+                            creer_compte = database.conn_cursor.execute("""INSERT INTO  compte_utilisateur(mdps, email, id_utilisateur)
+                                                    VALUES (?, ?, ?)""",[mdps ,email,id_user[0]])
+                            creer_compte.fetchone()
+                            if creer_compte:
+                                database.connection.commit()
+                                messagebox.showinfo("Succès", "Utilisateur ajouté")
+                                PageInscription.reset_form(self.frames['PageInscription'])
+                                return
+                            else:
+                                messagebox.showerror("Erreur","Erreur lors du création du compte")
+                        except:
+                            messagebox.showwarning("Test", "Vous ne pouvez plus utilisé cette email")
+                        
         else:
-            print("Erreur be mintsy")
+            messagebox.showwarning("Erreur","Entrer une chaine de caractère")
 
 
     def enregister_depense(self):
@@ -180,6 +175,12 @@ class PageInscription(tk.Frame):
     def get_info_inscription(self):
         return self.nom.get(), self.prenom.get(), self.email.get(), self.mdps.get()
 
+
+    def reset_form(self):
+        self.nom.delete(0, tk.END)
+        self.prenom.delete(0, tk.END)
+        self.email.delete(0, tk.END)
+        self.mdps.delete(0, tk.END)
 
 class PageEnregistrementDepense(tk.Frame):
     def __init__(self, parent, controller):
