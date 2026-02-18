@@ -6,7 +6,9 @@ from tkcalendar import DateEntry
 
 import bcrypt
 import re
+from datetime import date
 
+sessions = []
 
 
 #Focntion pour hasher le mots de passe
@@ -61,7 +63,7 @@ class Application(tk.Tk):
         self.frames = {}
 
         # On définit les pages à créer
-        for F in (PageConnexion, PageInscription,PageEnregistrementDepense,PagePrincipale):
+        for F in (PageConnexion, PageInscription,PageEnregistrementDepense,PagePrincipale,ListeDepense):
             page_name = F.__name__
             frame = F(parent=container, controller=self)
             self.frames[page_name] = frame
@@ -70,6 +72,7 @@ class Application(tk.Tk):
 
         #On affiche la page de connexion en premier
         self.show_frame("PageConnexion")
+
 
 
 
@@ -91,7 +94,13 @@ class Application(tk.Tk):
             #Comparaison du mots de passe saisie par l'utilisateur à celle du stcoké dans la bdd
             #via la fonction checkpw de bcrypt
             if bcrypt.checkpw(mdps_input, mdps_stocke[0][0]):
+                id_user = database.conn_cursor.execute("SELECT id FROM compte_utilisateur WHERE email = ?", [email]).fetchall()
+                database.conn_cursor.execute("""UPDATE utilisateur SET est_connectee = 1
+                                             WHERE utilisateur.id = (SELECT id_utilisateur FROM compte_utilisateur WHERE email = ?)""",[email])
+                database.connection.commit()
                 PageConnexion.reset_form_connexion(self.frames['PageConnexion'])
+                PageEnregistrementDepense.get_connected_user(self.frames['PageEnregistrementDepense'],id_user[0][0])
+                PagePrincipale.get_connected_user(self.frames['PagePrincipale'], id_user[0][0])
                 self.show_frame('PagePrincipale')
                 return
                 #Rédirection vers la page principale
@@ -131,7 +140,7 @@ class Application(tk.Tk):
                                 database.connection.commit()
                                 messagebox.showinfo("Succès", "Utilisateur ajouté")
                                 PageInscription.reset_form(self.frames['PageInscription'])
-                                self.show_frame(self.frames['PageConnexion'])
+                                self.show_frame('PageConnexion')
                             else:
                                 messagebox.showerror("Erreur","Erreur lors du création du compte")
                         except:
@@ -141,18 +150,86 @@ class Application(tk.Tk):
             messagebox.showwarning("Erreur","Entrer une chaine de caractère")
 
 
-
+    #Méthode pour enregistrer les dépenses
     def enregister_depense(self):
-        date, type_depense, motif, montant =  PageEnregistrementDepense.get_info_depense(self.frames['PageEnregistrementDepense'])
-        print(date, type_depense, motif, float(montant))
-    
+        #On récuppere le montant et motif
+        motif, montant =  PageEnregistrementDepense.return_info_depense(self.frames['PageEnregistrementDepense'])
+        #Récupération de l'id de l'utiisateur conncecté
+        utilisateur = PageEnregistrementDepense.return_user_id(self.frames['PageEnregistrementDepense'])
+        #On essaie de convertir le montant en float
+        try:
+            montant = float(montant)
+            #Si toutes les données sont correctes
+            if motif and montant and utilisateur:
+                #Enregistrement dans la anase de données
+                #date = aujourd'hui
+                try:
+                    database.conn_cursor.execute("""INSERT INTO depense(date, motif, montant, id_utilisateur)
+                                                   VALUES (?, ?, ?, ?)""", 
+                                                   [date.today(), motif, montant, utilisateur]).fetchall()
+            
+                    database.connection.commit()
+                    messagebox.showinfo("Ok", "Depense enregistré avec succès")
+                    #Initialisation du formulaire
+                    PageEnregistrementDepense.reset_form(self.frames['PageEnregistrementDepense'])
 
+                #On affiche un erreur si l'enregistrement a echoué
+                except:
+                    messagebox.showerror("Erreur", "Vérifiez vos informations s'il vous plaît")
+            #Notification lorsque les ou le champs sont vides
+            else:
+                messagebox.showwarning("Champs vide", "Veuillez completer tous les champs s'il vous plaît")
+        #Affichage erreur si le montant n'est pas une nombre
+        except:
+            messagebox.showwarning("Attention", "Montant invalide")
+
+
+    #Méthode pour se deconnecter
+    def deconnecter(self, user_id):
+        #On mets à jour l'attribut est_connecte en faux
+        database.conn_cursor.execute("""UPDATE utilisateur SET est_connectee = 0
+                                             WHERE utilisateur.id = ?""",[user_id])
+        database.connection.commit()
+        #Retour à ma page de connexion
+        self.show_frame('PageConnexion')
+        return
+
+
+
+    #Méthode pour afficher une page
     def show_frame(self, page_name):
         '''Affiche une frame pour le nom de page donné'''
         print("Frames ",self.frames)
         frame = self.frames[page_name]
-        frame.tkraise() # C'est ici que la magie opère
+        frame.tkraise() #Affichage de la page
 
+
+#Objet pour le page principale
+class PagePrincipale(tk.Frame):
+    def __init__(self, parent, controller):
+        super().__init__(parent, bg="#d0d0d0")
+        label = tk.Label(self, text="Page principale", font=("Arial", 14))
+        label.pack(pady=20)
+
+        button = tk.Button(self, text="Se deconnecter",
+                           command=lambda: controller.deconnecter(self.return_user_id()))
+        button.pack()
+
+        btn_enr_depense = tk.Button(self, text="Enregistrement du dépense", command=lambda: controller.show_frame("PageEnregistrementDepense"))
+        btn_enr_depense.pack()
+
+        btn_historique_depense = tk.Button(self, text="Historique du dépense", command=lambda: controller.show_frame("ListeDepense"))
+        btn_historique_depense.pack()
+
+    
+    def get_connected_user(self, user_id):
+        self.connected_user = user_id
+
+    def return_user_id(self):
+        return self.connected_user
+    
+
+#Classe pour le page de connexion
 class PageConnexion(tk.Frame):
     def __init__(self, parent, controller):
         super().__init__(parent, bg="#f0f0f0")
@@ -189,6 +266,10 @@ class PageConnexion(tk.Frame):
     def reset_form_connexion(self):
         self.email.delete(0, tk.END)
         self.mdps.delete(0, tk.END)
+
+
+
+#Classe pour le page d'inscription
 class PageInscription(tk.Frame):
     def __init__(self, parent, controller):
         super().__init__(parent, bg="#d0d0d0")
@@ -229,36 +310,18 @@ class PageInscription(tk.Frame):
         self.email.delete(0, tk.END)
         self.mdps.delete(0, tk.END)
 
+
+#Classe pour le page d'enregistrement du dépense
 class PageEnregistrementDepense(tk.Frame):
     def __init__(self, parent, controller):
         super().__init__(parent, bg="#d0d0d0")
 
-
-
-        options = [
-            "Frais",
-            "Goûter",
-            "Fournitures",
-            "Autres"
-        ]
-
-        self.choice = StringVar()
-        self.choice.set(options[0])
 
         #self.date = StringVar()
 
         main_label = Label(self, text="Enregister un dépense")
         main_label.pack()
 
-        label_type_depense = Label(self, text="Type du depense: ")
-        label_type_depense.pack()
-        type_depense = OptionMenu(self,self.choice, *options)
-        type_depense.pack()
-
-        label_date = Label(self, text="Date: ")
-        self.date_depense = DateEntry(self)
-        label_date.pack()
-        self.date_depense.pack()
 
 
         label_motif = Label(self, text="Motif: ")
@@ -277,25 +340,47 @@ class PageEnregistrementDepense(tk.Frame):
 
 
         button = tk.Button(self, text="Se deconnecter",
-                           command=lambda: controller.show_frame("PageConnexion"))
+                           command=lambda: controller.deconnecter(self.return_user_id()))
         button.pack()
 
-    def get_info_depense(self):
-        return self.choice.get(), self.date_depense.get(), self.motif.get(), self.montant.get()
+    def return_info_depense(self):
+        return self.motif.get(), self.montant.get()
 
-class PagePrincipale(tk.Frame):
-    def __init__(self, parent, controller):
+    def get_connected_user(self, user_id):
+        self.connected_user = user_id
+
+    def return_user_id(self):
+        return self.connected_user
+
+
+    def reset_form(self):
+        self.motif.delete(0, tk.END)
+        self.montant.delete(0, tk.END)
+        return
+
+#Classe pour afficher les dépenses affectués dans u tableau    
+class ListeDepense(tk.Frame):
+    def __init__(self, parent,controller):
         super().__init__(parent, bg="#d0d0d0")
-        label = tk.Label(self, text="Page principale", font=("Arial", 14))
-        label.pack(pady=20)
 
-        button = tk.Button(self, text="Se deconnecter",
-                           command=lambda: controller.show_frame("PageConnexion"))
-        button.pack()
+        label = Label(self, text="Liste des depenses")
+        label.pack()
 
-        btn_enr_depense = tk.Button(self, text="Enregistrement du dépense", command=lambda: controller.show_frame("PageEnregistrementDepense"))
-        btn_enr_depense.pack()
+    
 
+    
+    def afficher(self, colonne, ligne,depenses):
+        for i in range(colonne):
+            for j in range(ligne):
+
+                self.e = Entry(self, width=20, fg="black")
+                self.e.grid(row=i, column=j)
+                self.e.insert(tk.END, depenses[i][j])
+        
+
+
+ #Si on execute directement le fichier   
 if __name__ == "__main__":
+    #Instanciation de l'objet Application
     app = Application()
     app.mainloop()

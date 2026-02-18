@@ -15,12 +15,11 @@ class ConnectToDatabase:
             check_depense.fetchall()
         except:
             self.conn_cursor.execute("""CREATE TABLE depense (
-                             num integer PRIMARY KEY AUTOINCREMENT,
-                             date date,
-                             type text,
-                             motif text,
-                             montant float,
-                             id_utilisateur integer,
+                             num INTEGER PRIMARY KEY AUTOINCREMENT,
+                             date DATE NOT NULL,
+                             motif TEXT NOT NULL,
+                             montant FLOAT NOT NULL,
+                             id_utilisateur INTEGER,
                              FOREIGN KEY(id_utilisateur) REFERENCES utilisateur(id)
                             )""")
 
@@ -30,9 +29,10 @@ class ConnectToDatabase:
             
         except:
             self.conn_cursor.execute("""CREATE TABLE utilisateur (
-                            id integer PRIMARY KEY AUTOINCREMENT,
-                            nom text,
-                            prenom text
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            nom TEXT NOT NULL,
+                            prenom TEXT,
+                            est_connectee BOOLEAN DEFAULT 0
                             )""")
     
 
@@ -42,13 +42,15 @@ class ConnectToDatabase:
         
         except:
             self.conn_cursor.execute("""CREATE TABLE compte_utilisateur (
-                             id integer PRIMARY KEY AUTOINCREMENT,
-                             mdps text,
-                             email text UNIQUE,
-                             id_utilisateur integer,
+                             id INTEGER PRIMARY KEY AUTOINCREMENT,
+                             mdps TEXT NOT NULL,
+                             email text UNIQUE NOT NULL,
+                             id_utilisateur INTEGER,
                              FOREIGN KEY(id_utilisateur) REFERENCES utilisateur(id)
                             )""")
 
-        
+    def lister_depense(self,user_id):
+        depenses = self.conn_cursor.execute("""SELECT * FROM depense WHERE id_utilisateur = ?""", [user_id])
+        print(depenses)
 
     
